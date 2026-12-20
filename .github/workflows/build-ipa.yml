@@ -1,0 +1,40 @@
+name: Build IPA
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: node prepare.js
+      - run: npx cap add ios
+      - name: Horizontal y sin barra de estado
+        run: |
+          P=ios/App/App/Info.plist
+          for K in UISupportedInterfaceOrientations "UISupportedInterfaceOrientations~ipad"; do
+            /usr/libexec/PlistBuddy -c "Delete :$K" $P || true
+            /usr/libexec/PlistBuddy -c "Add :$K array" $P
+            /usr/libexec/PlistBuddy -c "Add :$K:0 string UIInterfaceOrientationLandscapeLeft" $P
+            /usr/libexec/PlistBuddy -c "Add :$K:1 string UIInterfaceOrientationLandscapeRight" $P
+          done
+          /usr/libexec/PlistBuddy -c "Delete :UIStatusBarHidden" $P || true
+          /usr/libexec/PlistBuddy -c "Add :UIStatusBarHidden bool true" $P
+          /usr/libexec/PlistBuddy -c "Delete :UIViewControllerBasedStatusBarAppearance" $P || true
+          /usr/libexec/PlistBuddy -c "Add :UIViewControllerBasedStatusBarAppearance bool false" $P
+      - run: npx cap sync ios
+      - name: Compilar sin firmar
+        run: |
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Crear IPA
+        run: |
+          mkdir Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r Zenith.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zenith-ipa
+          path: Zenith.ipa
